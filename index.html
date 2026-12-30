@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<title>極限炫光英打挑戰</title>
+<style>
+* { box-sizing: border-box; user-select: none; }
+body {
+    font-family: 'Segoe UI', Tahoma, sans-serif;
+    background: radial-gradient(circle at center, #1e1e2e 0%, #11111b 100%);
+    color: #cdd6f4;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100vh;
+    margin: 0;
+    overflow: hidden;
+}
+#particle-canvas { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
+.container {
+    position: relative; z-index: 5;
+    background: rgba(49, 50, 68, 0.95);
+    padding: 2rem; border-radius: 20px;
+    border: 2px solid #45475a;
+    box-shadow: 0 15px 35px rgba(0, 0, 0, 0.5);
+    text-align: center; width: 90%; max-width: 520px;
+    transition: all 0.3s;
+}
+.container.fever-mode {
+    border-color: #f9e2af;
+    box-shadow: 0 0 35px rgba(249, 226, 175, 0.8);
+}
+.shake { animation: shake 0.25s ease-in-out; }
+@keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-8px); }
+    75% { transform: translateX(8px); }
+}
+.header-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
+h1 { color: #89b4fa; margin: 0; font-size: 1.5rem; }
+.sound-btn { background: #45475a; border: none; color: #cdd6f4; padding: 6px 12px; border-radius: 8px; cursor: pointer; }
+.difficulty-selector { display: flex; justify-content: center; gap: 10px; margin-bottom: 1rem; }
+.diff-btn { padding: 8px 16px; border: 2px solid #585b70; background: #1e1e2e; color: #a6adc8; border-radius: 20px; cursor: pointer; font-weight: bold; }
+.diff-btn.active[data-diff="easy"] { border-color: #a6e3a1; color: #a6e3a1; background: rgba(166, 227, 161, 0.15); }
+.diff-btn.active[data-diff="hard"] { border-color: #f38ba8; color: #f38ba8; background: rgba(243, 139, 168, 0.15); }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; background: #1e1e2e; padding: 12px; border-radius: 12px; margin-bottom: 1.2rem; }
+.stat-val { display: block; font-size: 1.4rem; font-weight: bold; color: #89b4fa; }
+#combo-val { color: #f9e2af; }
+.word-display { font-size: 2.3rem; font-weight: bold; letter-spacing: 3px; margin: 1.2rem 0; min-height: 3.2rem; }
+.char-correct { color: #a6e3a1; text-shadow: 0 0 12px #a6e3a1; }
+.char-wrong { color: #11111b; background: #f38ba8; border-radius: 4px; padding: 0 2px; }
+input[type="text"] { width: 85%; padding: 12px; font-size: 1.4rem; text-align: center; border: 2px solid #89b4fa; border-radius: 10px; background: #181825; color: #fff; outline: none; }
+input[type="text"]:disabled { background: #313244; border-color: #585b70; }
+.start-btn { margin-top: 1.2rem; padding: 12px 30px; font-size: 1.1rem; background: linear-gradient(135deg, #89b4fa, #b4befe); color: #11111b; border: none; border-radius: 10px; cursor: pointer; font-weight: bold; }
+.floating-score { position: absolute; font-weight: bold; font-size: 1.4rem; color: #a6e3a1; pointer-events: none; animation: float-up 0.8s ease-out forwards; z-index: 20; }
+@keyframes float-up { 0% { opacity: 1; transform: translateY(0); } 100% { opacity: 0; transform: translateY(-45px); } }
+.result { margin-top: 1rem; padding: 12px; background: #1e1e2e; border-radius: 10px; color: #f9e2af; display: none; line-height: 1.6; }
+.fever-badge { display: none; background: linear-gradient(90deg, #f38ba8, #f9e2af); color: #11111b; font-weight: bold; font-size: 0.85rem; padding: 4px 12px; border-radius: 12px; margin-bottom: 10px; }
+</style>
+</head><body>
+<canvas id="particle-canvas"></canvas>
+<div class="container" id="game-container">
+    <div class="header-bar">
+        <h1>⚡ 極限炫光英打</h1>
+        <button type="button" class="sound-btn" id="sound-toggle">🔊 音效開</button>
+    </div>
+    <div class="difficulty-selector">
+        <button type="button" class="diff-btn active" data-diff="easy">🌱 簡單模式 (1x分)</button>
+        <button type="button" class="diff-btn" data-diff="hard">🔥 困難模式 (2x分)</button>
+    </div>
+    <div class="fever-badge" id="fever-badge">🔥 FEVER 狂熱模式！分數加倍中 🔥</div>
+    <div class="stats">
+        <div>剩餘時間<span class="stat-val" id="time">30s</span></div>
+        <div>目前得分<span class="stat-val" id="score">0</span></div>
+        <div>連擊 Combo<span class="stat-val" id="combo-val">0</span></div>
+    </div>
+    <div class="word-display" id="word-display">選擇難度並開始</div>
+    <input type="text" id="word-input" placeholder="在此輸入單字..." disabled autocomplete="off">
+    <div><button type="button" class="start-btn" id="start-btn">開始挑戰</button></div>
+    <div class="result" id="result"></div>
+</div>
+<script>
+const easyWords = ["apple", "tiger", "music", "happy", "water", "cloud", "green", "light", "phone", "bread", "dream", "smile", "earth", "plant", "river", "star", "book", "game", "code", "fast"];
+const hardWords = ["algorithm", "javascript", "architecture", "cybersecurity", "extraordinary", "implementation", "authentication", "configuration", "revolutionary", "university", "visualization", "optimization", "infrastructure", "characteristic", "polymorphism", "asynchronous"];
+let currentDifficulty = "easy", time = 30, score = 0, combo = 0, maxCombo = 0, totalKey = 0, correctKey = 0, isPlaying = false, soundOn = true, timer = null, currentWord = "";
+const container = document.getElementById("game-container"), timeEl = document.getElementById("time"), scoreEl = document.getElementById("score"), comboEl = document.getElementById("combo-val"), wordEl = document.getElementById("word-display"), inputEl = document.getElementById("word-input"), startBtn = document.getElementById("start-btn"), resultEl = document.getElementById("result"), feverEl = document.getElementById("fever-badge"), soundBtn = document.getElementById("sound-toggle"), diffBtns = document.querySelectorAll(".diff-btn");
+let audioCtx = null;
+function playTone(freq, type, dur, vol) {
+    if (!soundOn) return;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    if (!audioCtx) audioCtx = new AC();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+    const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+    osc.type = type; osc.frequency.value = freq;
+    gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+    osc.connect(gain); gain.connect(audioCtx.destination);
+    osc.start(); osc.stop(audioCtx.currentTime + dur);
+}
+const canvas = document.getElementById("particle-canvas"), ctx = canvas.getContext("2d");
+let particles = [];
+function resize() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
+window.addEventListener("resize", resize); resize();
+function boom(x, y, fever) {
+    const colors = fever ? ["#f9e2af", "#f38ba8", "#fab387", "#89b4fa", "#a6e3a1"] : ["#a6e3a1", "#89b4fa"];
+    for (let i = 0; i < (fever ? 35 : 18); i++) {
+        const a = Math.random() * Math.PI * 2, s = Math.random() * 6 + 2;
+        particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, r: Math.random() * 4 + 2, c: colors[i % colors.length], alpha: 1 });
+    }
+}
+function loop() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    for (let i = particles.length - 1; i >= 0; i--) {
+        let p = particles[i]; p.x += p.vx; p.y += p.vy; p.vy += 0.15; p.alpha -= 0.025;
+        if (p.alpha <= 0) particles.splice(i, 1);
+        else { ctx.globalAlpha = p.alpha; ctx.fillStyle = p.c; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill(); }
+    }
+    requestAnimationFrame(loop);
+}
+loop();
+function floatText(txt, fever) {
+    const r = wordEl.getBoundingClientRect(), el = document.createElement("div");
+    el.className = "floating-score"; el.textContent = txt;
+    el.style.left = (r.left + r.width / 2 - 25) + "px"; el.style.top = r.top + "px";
+    if (fever) el.style.color = "#f9e2af";
+    document.body.appendChild(el); setTimeout(() => el.remove(), 800);
+}
+function renderWord(typed) {
+    wordEl.innerHTML = "";
+    for (let i = 0; i < currentWord.length; i++) {
+        const s = document.createElement("span"); s.textContent = currentWord[i];
+        if (i < typed.length) s.className = typed[i] === currentWord[i] ? "char-correct" : "char-wrong";
+        wordEl.appendChild(s);
+    }
+}
+function nextWord() {
+    const list = currentDifficulty === "easy" ? easyWords : hardWords;
+    let w = list[Math.floor(Math.random() * list.length)];
+    while (w === currentWord) w = list[Math.floor(Math.random() * list.length)];
+    currentWord = w; renderWord("");
+}
+function updateFever() {
+    container.classList.toggle("fever-mode", combo >= 5);
+    feverEl.style.display = combo >= 5 ? "inline-block" : "none";
+}
+startBtn.addEventListener("click", () => {
+    isPlaying = true; time = 30; score = 0; combo = 0; maxCombo = 0; totalKey = 0; correctKey = 0;
+    timeEl.textContent = "30s"; scoreEl.textContent = "0"; comboEl.textContent = "0";
+    resultEl.style.display = "none"; updateFever();
+    diffBtns.forEach(b => b.disabled = true);
+    inputEl.disabled = false; inputEl.value = ""; inputEl.focus();
+    startBtn.textContent = "重新開始"; nextWord();
+    clearInterval(timer);
+    timer = setInterval(() => {
+        time--; timeEl.textContent = time + "s";
+        if (time <= 0) {
+            isPlaying = false; clearInterval(timer); inputEl.disabled = true;
+            diffBtns.forEach(b => b.disabled = false);
+            combo = 0; updateFever(); wordEl.textContent = "時間到！";
+            const wpm = Math.round((correctKey / 5) * 2), acc = totalKey ? Math.round((correctKey / totalKey) * 100) : 0;
+            resultEl.innerHTML = "🏆 <b>" + (currentDifficulty === "easy" ? "簡單模式" : "困難模式") + "</b> 結算<br>總分：<b>" + score + "</b> ｜ 最高連擊：<b>" + maxCombo + "</b><br>速度：<b>" + wpm + "</b> WPM ｜ 準確率：<b>" + acc + "%</b>";
+            resultEl.style.display = "block";
+        }
+    }, 1000);
+});
+inputEl.addEventListener("input", () => {
+    if (!isPlaying) return;
+    const val = inputEl.value; totalKey++; renderWord(val);
+    if (currentWord.startsWith(val)) {
+        inputEl.style.borderColor = "#a6e3a1";
+        if (val.length > 0) playTone(520, "sine", 0.06, 0.08);
+    } else {
+        inputEl.style.borderColor = "#f38ba8"; playTone(150, "sawtooth", 0.15, 0.12);
+        combo = 0; comboEl.textContent = "0"; updateFever();
+        container.classList.remove("shake"); void container.offsetWidth; container.classList.add("shake");
+    }
+    if (val === currentWord) {
+        combo++; if (combo > maxCombo) maxCombo = combo;
+        correctKey += currentWord.length;
+        const fever = combo >= 5, pts = (currentDifficulty === "hard" ? 20 : 10) * (fever ? 2 : 1);
+        score += pts; scoreEl.textContent = score; comboEl.textContent = combo; updateFever();
+        playTone(Math.min(440 + combo * 35, 980), "triangle", 0.15, 0.15);
+        const r = wordEl.getBoundingClientRect();
+        boom(r.left + r.width / 2, r.top + r.height / 2, fever);
+        floatText("+" + pts + (fever ? " 🔥" : ""), fever);
+        inputEl.value = ""; inputEl.style.borderColor = "#89b4fa"; nextWord();
+    }
+});
+diffBtns.forEach(b => b.addEventListener("click", () => {
+    if (isPlaying) return;
+    diffBtns.forEach(x => x.classList.remove("active"));
+    b.classList.add("active"); currentDifficulty = b.dataset.diff;
+}));
+soundBtn.addEventListener("click", () => {
+    soundOn = !soundOn; soundBtn.textContent = soundOn ? "🔊 音效開" : "🔇 音效關";
+});
+</script>
+</body>
+</html>
+
+
